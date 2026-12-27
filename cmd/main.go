@@ -17,7 +17,9 @@ import (
 func main() {
 	// Parse flags
 	verbose := flag.BoolP("verbose", "v", false,
-		"Enables verbose output. Will be enabled if either this flag, config option or env var is provided.")
+		"Enables verbose output. Alias for --log-level=debug.")
+	logLevelFlag := flag.StringP("log-level", "l", "",
+		"Log level: debug, info, warn or error. Overrides config option and env var. (default info)")
 	configPath := flag.StringP("config", "c", "./config.yml", "Path to the config file")
 	printJSON := flag.Bool("json", false, "Print all site reports as JSON to stdout")
 	runNow := flag.Bool("now", false, "Overrides cron and forces an immediate check")
@@ -34,10 +36,21 @@ func main() {
 		slogFatal("Failed to parse config", "error", err)
 	}
 
-	// Setup Debug logging if enabled
-	if delicConfig.Verbose || *verbose {
+	// Set log level, flags take precedence over config
+	logLevel.Set(delicConfig.LogLevel)
+	if *logLevelFlag != "" {
+		level, err := config.ParseLogLevel(*logLevelFlag)
+		if err != nil {
+			slogFatal("Invalid value for flag --log-level", "error", err)
+		}
+		logLevel.Set(level)
+	}
+	if *verbose {
 		logLevel.Set(slog.LevelDebug)
-		slog.Debug("Debug logging enabled")
+	}
+	slog.Debug("Debug logging enabled")
+	if delicConfig.HealthCheck.URL == nil {
+		slog.Info("No health check URL found, disabling health check calling.")
 	}
 
 	// Create manager
@@ -53,7 +66,7 @@ func main() {
 		// Run at cron interval
 		slog.Info("DeLiC started with cron", "spec", delicConfig.Cron)
 		tasker.
-			New(tasker.Option{Verbose: delicConfig.Verbose}).
+			New(tasker.Option{Verbose: logLevel.Level() <= slog.LevelDebug}).
 			Task(delicConfig.Cron, newDeLiCTask(manager, delicConfig, *printJSON)).
 			Run()
 	}
