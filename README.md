@@ -22,7 +22,12 @@ sites:
 ignored_links:
   - ^https://jensw.be/also-not-visit-me.*
 
+# Optional, can also be set as environment variable LOG_LEVEL.
+# One of debug, info, warn or error. Default is info.
+log_level: info
+
 # Optional, can also be set as environment variable VERBOSE.
+# Alias for log level debug, takes precedence over log_level.
 # Default is False.
 verbose: False
 
@@ -74,10 +79,11 @@ services:
 ## 3. CLI arguments
 
 ```
--c, --config    Location of the config file
-    --json      Print all site reports as JSON to stdout
-    --now       Overrides cron and forces an immediate check
--v, --verbose   Enable verbose output
+-c, --config      Location of the config file
+    --json        Print all site reports as JSON to stdout
+-l, --log-level   Log level: debug, info, warn or error. Overrides the config file and environment variables
+    --now         Overrides cron and forces an immediate check
+-v, --verbose     Enable verbose output, alias for --log-level=debug
 ```
 
 # Development

@@ -14,6 +14,7 @@ import (
 )
 
 type RawConfig struct {
+	LogLevel     string `mapstructure:"log_level"`
 	Verbose      bool
 	Cron         string
 	HealthCheck  RawHealthCheck `mapstructure:"health_check"`
@@ -40,6 +41,7 @@ type RawSiteConfig struct {
 
 type Config struct {
 	RawConfig
+	LogLevel     slog.Level
 	HealthCheck  HealthCheck
 	Notifiers    map[string]NotifierConfig
 	IgnoredLinks []*regexp.Regexp
@@ -71,7 +73,7 @@ func ParseConfig(configPath string) (*Config, error) {
 	}
 
 	// Bind ENV variables
-	err = bindEnvs([]envBinding{{"Verbose", "VERBOSE"}})
+	err = bindEnvs([]envBinding{{"log_level", "LOG_LEVEL"}, {"Verbose", "VERBOSE"}})
 	if err != nil {
 		return nil, err
 	}
@@ -85,6 +87,13 @@ func ParseConfig(configPath string) (*Config, error) {
 
 	// Validate and convert config
 	config := Config{RawConfig: rawConfig}
+	config.LogLevel, err = ParseLogLevel(rawConfig.LogLevel)
+	if err != nil {
+		return nil, err
+	}
+	if rawConfig.Verbose {
+		config.LogLevel = slog.LevelDebug
+	}
 	if len(rawConfig.Sites) == 0 {
 		return nil, ErrNoSitesDefined
 	}
@@ -99,8 +108,6 @@ func ParseConfig(configPath string) (*Config, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse health check URL '%s': %w", rawConfig.HealthCheck.URL, err)
 		}
-	} else {
-		slog.Info("No health check URL found, disabling health check calling.")
 	}
 	config.Notifiers = make(map[string]NotifierConfig, len(rawConfig.Notifiers))
 	serviceRouter := &shoutrrrRouter.ServiceRouter{}
@@ -160,6 +167,18 @@ func ParseConfig(configPath string) (*Config, error) {
 		config.Sites = append(config.Sites, site)
 	}
 	return &config, nil
+}
+
+// ParseLogLevel parses a case-insensitive log level. An empty string results in the default level INFO.
+func ParseLogLevel(level string) (slog.Level, error) {
+	var parsedLevel slog.Level
+	if level == "" {
+		return parsedLevel, nil
+	}
+	if err := parsedLevel.UnmarshalText([]byte(level)); err != nil {
+		return parsedLevel, fmt.Errorf("failed to parse log level '%s': %w", level, err)
+	}
+	return parsedLevel, nil
 }
 
 type envBinding struct {
