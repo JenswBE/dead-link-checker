@@ -2,8 +2,10 @@ package config
 
 import (
 	"fmt"
+	"html/template"
 	"log/slog"
 	"net/url"
+	"path/filepath"
 	"regexp"
 
 	"github.com/adhocore/gronx"
@@ -11,6 +13,8 @@ import (
 	shoutrrrTypes "github.com/containrrr/shoutrrr/pkg/types"
 	"github.com/mitchellh/mapstructure"
 	"github.com/spf13/viper"
+
+	"github.com/JenswBE/dead-link-checker/reports"
 )
 
 type RawConfig struct {
@@ -31,6 +35,7 @@ type RawNotifier struct {
 	Name         string
 	URL          string
 	TemplateName string `mapstructure:"template_name"`
+	TemplateFile string `mapstructure:"template_file"`
 }
 
 type RawSiteConfig struct {
@@ -53,9 +58,10 @@ type HealthCheck struct {
 }
 
 type NotifierConfig struct {
-	Notifier     shoutrrrTypes.Sender
-	NotifierName string
-	TemplateName string
+	Notifier       shoutrrrTypes.Sender
+	NotifierName   string
+	TemplateName   string
+	CustomTemplate *template.Template
 }
 
 type SiteConfig struct {
@@ -122,10 +128,15 @@ func ParseConfig(configPath string) (*Config, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse url of notifier at index %d: %s: %w", i, rawNotifier.URL, err)
 		}
+		customTemplate, err := parseCustomTemplate(configPath, rawNotifier)
+		if err != nil {
+			return nil, err
+		}
 		config.Notifiers[rawNotifier.Name] = NotifierConfig{
-			Notifier:     notifierService,
-			NotifierName: rawNotifier.Name,
-			TemplateName: rawNotifier.TemplateName,
+			Notifier:       notifierService,
+			NotifierName:   rawNotifier.Name,
+			TemplateName:   rawNotifier.TemplateName,
+			CustomTemplate: customTemplate,
 		}
 	}
 
@@ -167,6 +178,26 @@ func ParseConfig(configPath string) (*Config, error) {
 		config.Sites = append(config.Sites, site)
 	}
 	return &config, nil
+}
+
+func parseCustomTemplate(configPath string, notifier RawNotifier) (*template.Template, error) {
+	if notifier.TemplateFile == "" {
+		return nil, nil
+	}
+	if notifier.TemplateName != "" {
+		return nil, fmt.Errorf("template_name and template_file are mutually exclusive for notifier %q", notifier.Name)
+	}
+
+	path := notifier.TemplateFile
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(filepath.Dir(configPath), path)
+	}
+	// Keep each file in a separate template set, even when file names match.
+	tmpl, err := reports.NewTemplate(filepath.Base(path)).ParseFiles(path)
+	if err != nil {
+		return nil, fmt.Errorf("notifier %q: failed to load template file %q: %w", notifier.Name, path, err)
+	}
+	return tmpl, nil
 }
 
 // ParseLogLevel parses a case-insensitive log level. An empty string results in the default level INFO.
