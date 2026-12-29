@@ -27,10 +27,7 @@ type Manager struct {
 
 func NewManager() *Manager {
 	// Parse templates
-	templates := template.New("base").Funcs(template.FuncMap{
-		"hasPrefix": strings.HasPrefix,
-	})
-	templates, err := templates.ParseFS(reports.Reports, "*")
+	templates, err := reports.NewTemplate("base").ParseFS(reports.Reports, "*")
 	if err != nil {
 		// Panic instead of returning error as we won't be able to recover anyway.
 		slog.Error("Failed to parse build-in templates", "error", err)
@@ -112,10 +109,16 @@ func (m *Manager) Run(ctx context.Context, c *config.Config) map[string]report.R
 	var errorDetected bool
 	for notifierConfig, reportsMap := range notifierMap {
 		// Generate message
-		logger := slog.With("notifier_name", notifierConfig.NotifierName, "template_name", notifierConfig.TemplateName)
+		templates := m.templates
+		name := notifierConfig.TemplateName + ".html.go.tmpl"
+		if notifierConfig.CustomTemplate != nil {
+			templates = notifierConfig.CustomTemplate
+			name = templates.Name()
+		}
+		logger := slog.With("notifier_name", notifierConfig.NotifierName, "template_name", name)
 		logger.Debug("Generating template for notifier ...")
 		message := &strings.Builder{}
-		err := m.templates.ExecuteTemplate(message, notifierConfig.TemplateName+".html.go.tmpl", reportsMap)
+		err := templates.ExecuteTemplate(message, name, reportsMap)
 		if err != nil {
 			logger.Error("Failed to parse template for sending notification", "error", err, "reports_map", reportsMap)
 			errorDetected = true
