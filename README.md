@@ -45,8 +45,36 @@ health_check:
 notifiers:
   - name: email_technical_en
     url: smtp://smpt4dev:smpt4dev@localhost:8025/?from=delic@localhost&to=admin1@localhost,admin2@localhost&usehtml=true&subject=Broken%20links%20found
-    template_name: "technical_en" # Currently only "technical_en" and "simple_nl" supported
+    template_name: "technical_en" # Built-in templates: "technical_en" and "simple_nl"
 ```
+
+### Custom notification templates
+
+To customize a notifier, replace its `template_name` with `template_file`.
+For example, this loads `reports/summary.tmpl` relative to the config file.
+
+```yaml
+notifiers:
+  - name: email_technical_en
+    url: smtp://localhost:8025/?from=delic@localhost&to=admin@localhost&usehtml=true
+    template_file: reports/summary.tmpl
+```
+
+DeLiC reads the file at startup. Absolute paths also work. In Docker, mount the
+template where DeLiC can read it, e.g. `./reports:/reports:ro` for `/config.yml`.
+
+The file uses Go's `html/template` syntax. It receives a map of site URLs to
+[reports](internal/report/entities.go). Only sites that use this notifier and
+have broken links are included. This example counts the affected pages per site.
+
+```html
+{{ range $site, $report := . }}
+  <p>{{ $site }} — affected pages: {{ len $report.BrokenLinksByPageURL }}</p>
+{{ end }}
+```
+
+For a detailed report, copy one of the [built-in templates](reports) and edit it.
+The same `hasPrefix` helper is available in custom templates.
 
 ### Minimal example
 
